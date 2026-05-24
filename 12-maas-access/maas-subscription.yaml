@@ -1,0 +1,31 @@
+# MaaSSubscription - defines token quotas per group per model
+#
+# per RHOAI 3.4 docs:
+#   - subscriptions grant groups quota for models (tokenRateLimits)
+#   - API keys (sk-oai-*) are scoped to a subscription
+#   - group membership is snapshotted at API key creation time
+#   - create a matching MaaSAuthPolicy with the same groups
+#
+# docs: https://docs.redhat.com/en/documentation/red_hat_openshift_ai_self-managed/3.4/html/govern_llm_access_with_models-as-a-service/
+---
+# admin / cluster-admin users
+apiVersion: maas.opendatahub.io/v1alpha1
+kind: MaaSSubscription
+metadata:
+  name: admin-subscription
+  namespace: models-as-a-service
+spec:
+  priority: 10
+  owner:
+    groups:
+      - name: cluster-admins
+  modelRefs:
+    - name: maas-tnb
+      namespace: maas-tnb
+      tokenRateLimits:
+        - limit: 1000000
+          window: 1h
+        - limit: 10000000
+          window: 24h
+      billingRate:
+        perToken: "0"

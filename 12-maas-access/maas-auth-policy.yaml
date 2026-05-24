@@ -1,0 +1,28 @@
+# MaaSAuthPolicy - authorizes groups to access model endpoints through the API gateway
+#
+# per RHOAI 3.4 docs, users need BOTH:
+#   1. a MaaSSubscription (token quotas / rate limits)
+#   2. a MaaSAuthPolicy (gateway access authorization)
+#
+# group names must match the OpenShift groups captured on the API key at creation
+# time (or OIDC group claims). use the same groups here as in the subscription.
+#
+# docs: https://docs.redhat.com/en/documentation/red_hat_openshift_ai_self-managed/3.4/html/govern_llm_access_with_models-as-a-service/
+---
+apiVersion: maas.opendatahub.io/v1alpha1
+kind: MaaSAuthPolicy
+metadata:
+  name: maas-tnb-admin-access
+  namespace: models-as-a-service
+spec:
+  modelRefs:
+    - name: maas-tnb
+      namespace: maas-tnb
+  subjects:
+  # must match the groups on the MaaSSubscription and the API key group snapshot
+    groups:
+      - name: cluster-admins
+      - name: system:authenticated
+  meteringMetadata:
+    organizationId: default-org
+    costCenter: maas-default

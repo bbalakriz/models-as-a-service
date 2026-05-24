@@ -23,7 +23,9 @@ if [[ ! -f values.env ]]; then
   exit 1
 fi
 # shellcheck source=values.env
+set -a
 source values.env
+set +a
 
 # ── pre-flight ────────────────────────────────────────────────────────────────
 echo "==> pre-flight checks"
@@ -237,7 +239,8 @@ done
 echo ""
 echo "==> step 10: creating maas inference gateway"
 oc apply -f 09-maas-gateway/gw-options-configmap.yaml
-oc apply -f 09-maas-gateway/gateway.yaml
+envsubst < 09-maas-gateway/gateway.yaml | oc apply -f -
+envsubst < 09-maas-gateway/route.yaml | oc apply -f -
 
 echo "    waiting for gateway to be programmed ..."
 i=0
@@ -268,6 +271,34 @@ oc apply -f 11-maas-tenant/namespace-labels.yaml
 envsubst < 11-maas-tenant/pvc-model.yaml         | oc apply -f -
 envsubst < 11-maas-tenant/llminferenceservice.yaml | oc apply -f -
 
+# ── step 13 – authorino tls for maas-api ──────────────────────────────────────
+echo ""
+echo "==> step 13: configuring authorino tls (required for maas api key auth)"
+bash 13-maas-postinstall/setup-authorino-tls.sh
+
+# ── step 14 – maas access policies ────────────────────────────────────────────
+echo ""
+echo "==> step 14: applying maas access policies (subscription + auth policy)"
+oc apply -f 12-maas-access/
+
+echo "    waiting for maas access crs to become active ..."
+i=0
+until oc get maasauthpolicy maas-tnb-admin-access -n models-as-a-service \
+      -o jsonpath='{.status.phase}' 2>/dev/null | grep -q "^Active$"; do
+  sleep 10; (( i++ ))
+  if (( i > 30 )); then echo "    warning: maas auth policy not active in time"; break; fi
+done
+
+# ── step 15 – gateway auth fix ────────────────────────────────────────────────
+echo ""
+echo "==> step 15: fixing gateway default auth policy"
+bash 13-maas-postinstall/fix-gateway-auth.sh
+
+# ── step 16 – maas access tests ─────────────────────────────────────────────────
+echo ""
+echo "==> step 16: running maas access test suite"
+bash 13-maas-postinstall/test-maas-access.sh
+
 # ── done ──────────────────────────────────────────────────────────────────────
 echo ""
 echo "============================================================"
@@ -276,6 +307,7 @@ echo "============================================================"
 echo ""
 echo "  rhoai dashboard : https://rh-ai.${BASE_DOMAIN}"
 echo "  keycloak sso    : https://sso.${BASE_DOMAIN}"
+echo "  maas gateway    : ${MAAS_URL:-https://maas.${BASE_DOMAIN}}"
 echo ""
 echo "next steps:"
 echo "  1. load qwen2-1.5b model weights into maas-pvc (path: qwen2-1-5b/)"
@@ -283,4 +315,10 @@ echo "  2. create a data connection in rhoai dashboard for the maas-tnb project"
 echo "  3. update the opendatahub.io/connections annotation in"
 echo "     11-maas-tenant/llminferenceservice.yaml with the generated secret name"
 echo "  4. set serving.kserve.io/stop: \"false\" and re-apply to start the service"
+echo "  5. create an api key in rhoai dashboard (gen ai studio > api keys)"
+echo "  6. test inference:"
+echo "       curl -H \"Authorization: Bearer sk-oai-...\" \\"
+echo "         ${MAAS_URL:-https://maas.${BASE_DOMAIN}}/maas-tnb/maas-tnb/v1/completions \\"
+echo "         -H \"Content-Type: application/json\" \\"
+echo "         -d '{\"model\":\"maas-tnb\",\"prompt\":\"hello\",\"max_tokens\":5}'"
 echo ""

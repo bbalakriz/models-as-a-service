@@ -1,0 +1,7 @@
+# never commit filled-in secret files
+**/secrets.yaml
+**/cert-manager-aws-creds.yaml
+**/cert-manager-zerossl-creds.yaml
+10-maas-db/secret.yaml
+# local overrides
+*.local

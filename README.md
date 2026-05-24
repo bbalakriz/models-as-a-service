@@ -192,7 +192,8 @@ envsubst < 11-maas-tenant/llminferenceservice.yaml | oc apply -f -
 │   └── kuadrant.yaml                 kuadrant cr (spawns authorino + limitador)
 ├── 09-maas-gateway/
 │   ├── gw-options-configmap.yaml     gateway infrastructure options
-│   └── gateway.yaml                  maas-default-gateway (openshift-default class)
+│   ├── gateway.yaml                  maas-default-gateway (openshift-default class)
+│   └── route.yaml                    external route -> MAAS_URL
 ├── 10-maas-db/
 │   ├── pvc.yaml                       postgres data pvc (7gi)
 │   ├── service.yaml                   postgres service
@@ -202,6 +203,13 @@ envsubst < 11-maas-tenant/llminferenceservice.yaml | oc apply -f -
     ├── namespace-labels.yaml          rhoai label for maas-tnb namespace
     ├── pvc-model.yaml                 maas-pvc (model weights, zone-pinned) + storage pvc
     └── llminferenceservice.yaml       qwen2-1.5b inference service (stopped by default)
+├── 12-maas-access/
+    ├── maas-subscription.yaml         token quotas per group (admin-subscription)
+    └── maas-auth-policy.yaml          gateway access authorization (matching groups)
+└── 13-maas-postinstall/
+    ├── setup-authorino-tls.sh         authorino outbound tls to maas-api (required)
+    ├── fix-gateway-auth.sh            patch gateway-default-auth deny rule
+    └── test-maas-access.sh            post-install access test suite (external MAAS_URL)
 ```
 
 ---
@@ -241,3 +249,25 @@ model pvcs use `${GPU_STORAGE_CLASS}` (default `gp3-zone-2c`) which is an ebs
 csi storageclass locked to a single az. this ensures the pvc lands on the same
 node as the gpu pod. if your gpu nodes span multiple zones, adjust
 `GPU_STORAGE_CLASS` and `GPU_ZONE` accordingly or use a shared storage solution.
+
+**maas access (rhoai 3.4 docs)**
+
+per the [govern llm access with maas](https://docs.redhat.com/en/documentation/red_hat_openshift_ai_self-managed/3.4/html/govern_llm_access_with_models-as-a-service/) guide, each model needs both:
+
+1. `MaaSSubscription` in `models-as-a-service` (token quotas, bound to api keys)
+2. `MaaSAuthPolicy` with the same `spec.subjects.groups` as the subscription owner groups
+
+api keys (`sk-oai-*`) snapshot group membership at creation time. create keys
+via the rhoai dashboard (gen ai studio > api keys), not by calling maas-api directly.
+
+install step 13 configures authorino outbound tls so authorino can call
+`maas-api:8443/internal/v1/api-keys/validate`. without this, valid keys return 403.
+
+install step 15 patches `gateway-default-auth` so configured model routes are not
+blocked by the default `deny-unconfigured-models` rule.
+
+**external MAAS_URL**
+
+set `MAAS_URL` in `values.env` (default `https://maas.${BASE_DOMAIN}`). install
+creates an openshift route at that hostname pointing to `maas-default-gateway`.
+step 16 runs `13-maas-postinstall/test-maas-access.sh` against that external url.
