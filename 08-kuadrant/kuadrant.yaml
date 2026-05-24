@@ -1,0 +1,16 @@
+# kuadrant control plane instance
+# creating this cr triggers the rhcl operator to deploy:
+#   - authorino (cluster-wide auth/authn engine)
+#   - limitador (token rate-limiting engine)
+# both are managed sub-resources of this cr - do not create separate Authorino
+# or Limitador crs; they are owned by kuadrant.
+#
+# namespace kuadrant-system must exist and the rhcl-operator must be ready
+# before applying this resource.
+apiVersion: kuadrant.io/v1beta1
+kind: Kuadrant
+metadata:
+  name: kuadrant
+  namespace: kuadrant-system
+spec:
+  observability: {}

@@ -1,0 +1,43 @@
+# namespaces that must exist before operators are installed
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cert-manager-operator
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cert-manager
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: keycloak
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nvidia-gpu-operator
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: openshift-nfd
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: redhat-ods-operator
+---
+# kuadrant-system may already be created by the rhcl operator; create here in case
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kuadrant-system
+---
+# maas tenant project namespace
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: maas-tnb

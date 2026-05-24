@@ -1,0 +1,18 @@
+# gateway infrastructure options for maas-default-gateway
+# the 'service' key is merged into the gateway's backing Service by the sail/istio controller.
+# the annotation tells openshift service-ca to auto-provision a tls secret
+# named 'maas-gw-service-tls', which is referenced in the gateway listener.
+# the ClusterIP type avoids provisioning an external load balancer; the openshift
+# route (created by rhoai's gatewayconfig) handles external ingress instead.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gw-options
+  namespace: openshift-ingress
+data:
+  service: |
+    metadata:
+      annotations:
+        service.beta.openshift.io/serving-cert-secret-name: "maas-gw-service-tls"
+    spec:
+      type: ClusterIP

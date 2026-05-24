@@ -1,0 +1,16 @@
+# rhoai dsc initialization - global platform config
+# must be created before the datasciencecluster
+# the operator creates one dsci per cluster; name is arbitrary but must be unique
+apiVersion: dscinitialization.opendatahub.io/v2
+kind: DSCInitialization
+metadata:
+  name: default-dsci
+spec:
+  applicationsNamespace: redhat-ods-applications
+  monitoring:
+    managementState: Managed
+    metrics: {}
+    namespace: redhat-ods-monitoring
+  trustedCABundle:
+    customCABundle: ""
+    managementState: Managed

@@ -1,0 +1,97 @@
+# postgresql 16 deploymentconfig for the maas api key store
+# credentials come from secret 'postgresql' in redhat-ods-applications
+# also creates maas-db-config configmap that the maas-api reads for its db url
+---
+apiVersion: apps.openshift.io/v1
+kind: DeploymentConfig
+metadata:
+  name: postgresql
+  namespace: redhat-ods-applications
+  labels:
+    app: postgresql
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  selector:
+    name: postgresql
+  strategy:
+    type: Recreate
+    recreateParams:
+      timeoutSeconds: 600
+    resources: {}
+    activeDeadlineSeconds: 21600
+  template:
+    metadata:
+      labels:
+        name: postgresql
+    spec:
+      containers:
+        - name: postgresql
+          image: registry.redhat.io/rhel9/postgresql-16:1-1777524311
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 5432
+              protocol: TCP
+          env:
+            - name: POSTGRESQL_USER
+              valueFrom:
+                secretKeyRef:
+                  name: postgresql
+                  key: database-user
+            - name: POSTGRESQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgresql
+                  key: database-password
+            - name: POSTGRESQL_DATABASE
+              valueFrom:
+                secretKeyRef:
+                  name: postgresql
+                  key: database-name
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgresql
+                  key: database-password
+          livenessProbe:
+            exec:
+              command:
+                - /usr/libexec/check-container
+                - --live
+            initialDelaySeconds: 120
+            periodSeconds: 10
+            failureThreshold: 3
+            successThreshold: 1
+            timeoutSeconds: 10
+          readinessProbe:
+            exec:
+              command:
+                - /usr/libexec/check-container
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            failureThreshold: 3
+            successThreshold: 1
+            timeoutSeconds: 1
+          resources:
+            limits:
+              memory: 512Mi
+          volumeMounts:
+            - mountPath: /var/lib/pgsql/data
+              name: postgresql-data
+      volumes:
+        - name: postgresql-data
+          persistentVolumeClaim:
+            claimName: postgresql-data
+  triggers:
+    - type: ConfigChange
+---
+# configmap consumed by maas-api to locate the database
+# the connection url must match the secret values above
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: maas-db-config
+  namespace: redhat-ods-applications
+data:
+  DB_CONNECTION_URL: >-
+    postgresql://postgresql:postgresql@postgresql.redhat-ods-applications.svc.cluster.local:5432/maas-api-keys?sslmode=require

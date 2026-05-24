@@ -1,0 +1,10 @@
+# ensure the maas-tnb tenant namespace has the standard rhoai label
+# rhoai injects ca bundles and pipeline config into namespaces with this label
+# (namespace is created in 01-prereqs/namespaces.yaml; this is a separate patch
+# so it can be re-applied without recreating the namespace)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: maas-tnb
+  labels:
+    opendatahub.io/dashboard: "true"

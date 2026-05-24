@@ -1,0 +1,15 @@
+# headless service exposing the keycloak postgres pod at hostname keycloak-pgsql
+# the keycloak cr references this hostname in spec.db.host
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak-pgsql
+  namespace: keycloak
+spec:
+  ports:
+    - name: data
+      port: 5432
+      protocol: TCP
+      targetPort: 5432
+  selector:
+    app: keycloak-pgsql

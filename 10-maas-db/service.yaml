@@ -1,0 +1,15 @@
+# service for the maas api key postgresql database
+# maas-db-config configmap and maas-api connect using hostname: postgresql
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgresql
+  namespace: redhat-ods-applications
+spec:
+  ports:
+    - name: postgresql
+      port: 5432
+      protocol: TCP
+      targetPort: 5432
+  selector:
+    name: postgresql

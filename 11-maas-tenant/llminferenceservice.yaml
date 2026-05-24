@@ -1,0 +1,241 @@
+# llminferenceservice for the qwen2-1.5b model (maas-tnb tenant)
+# uses ${GPU_ZONE} - processed by envsubst in install.sh
+#
+# prerequisites before applying:
+#   1. maas-pvc must exist and the model weights must be loaded into it:
+#      - mount the pvc onto a debug pod
+#      - download / copy the model weights under path qwen2-1-5b/ on the pvc
+#   2. a data connection secret (opaque, key 'data') must exist in maas-tnb.
+#      create it via the rhoai dashboard: Data Science Projects > maas-tnb >
+#      Data Connections > Add Data Connection, then note the auto-generated name
+#      and set the annotation opendatahub.io/connections below.
+#   3. the maas-default-gateway must be running and kuadrant must be ready.
+#
+# set serving.kserve.io/stop: "false" to start the service (currently stopped).
+# the scheduler template contains the exact container images pinned to
+# rhoai 3.4.0 digests - do not change image references unless upgrading rhoai.
+apiVersion: serving.kserve.io/v1alpha2
+kind: LLMInferenceService
+metadata:
+  name: maas-tnb
+  namespace: maas-tnb
+  annotations:
+    # replace with the actual data connection secret name from the rhoai dashboard
+    opendatahub.io/connections: secret-wre1s7
+    opendatahub.io/hardware-profile-name: nvidia-gpu
+    opendatahub.io/hardware-profile-namespace: redhat-ods-applications
+    opendatahub.io/model-type: generative
+    openshift.io/display-name: maas-tnb
+    # set to "false" to start the service
+    serving.kserve.io/stop: "true"
+  labels:
+    opendatahub.io/dashboard: "true"
+spec:
+  model:
+    name: maas-tnb
+    uri: pvc://maas-pvc/qwen2-1-5b
+  replicas: 1
+  router:
+    gateway:
+      refs:
+        - name: maas-default-gateway
+          namespace: openshift-ingress
+    route: {}
+    scheduler:
+      template:
+        containers:
+          - name: main
+            command:
+              - /app/epp
+              - --pool-name
+              - maas-tnb-inference-pool
+              - --pool-namespace
+              - maas-tnb
+              - --zap-encoder
+              - json
+              - --grpc-port
+              - "9002"
+              - --grpc-health-port
+              - "9003"
+              - --enable-cert-reload=true
+              - --secure-serving=true
+              - --model-server-metrics-scheme=https
+              - --cert-path=/var/run/kserve/tls
+            args:
+              - --config-text
+              - |
+                apiVersion: inference.networking.x-k8s.io/v1alpha1
+                kind: EndpointPickerConfig
+                plugins:
+                - type: single-profile-handler
+                - type: queue-scorer
+                - type: prefix-cache-scorer
+                - type: max-score-picker
+                schedulingProfiles:
+                - name: default
+                  plugins:
+                  - pluginRef: queue-scorer
+                    weight: 2
+                  - pluginRef: prefix-cache-scorer
+                    weight: 3
+                  - pluginRef: max-score-picker
+            image: registry.redhat.io/rhoai/odh-llm-d-inference-scheduler-rhel9@sha256:bddf686d6eaf1a607e1c697f58165d685944607cb4629648f27e56b2884e3de0
+            imagePullPolicy: IfNotPresent
+            env:
+              - name: SSL_CERT_DIR
+                value: /var/run/kserve/tls:/var/run/secrets/kubernetes.io/serviceaccount:/etc/pki/tls/certs
+            ports:
+              - containerPort: 9002
+                name: grpc
+                protocol: TCP
+              - containerPort: 9003
+                name: grpc-health
+                protocol: TCP
+              - containerPort: 9090
+                name: metrics
+                protocol: TCP
+              - containerPort: 5557
+                name: zmq
+                protocol: TCP
+            livenessProbe:
+              grpc:
+                port: 9003
+                service: liveness
+              initialDelaySeconds: 5
+              periodSeconds: 10
+              failureThreshold: 3
+              successThreshold: 1
+              timeoutSeconds: 1
+            readinessProbe:
+              grpc:
+                port: 9003
+                service: readiness
+              initialDelaySeconds: 30
+              periodSeconds: 10
+              failureThreshold: 3
+              successThreshold: 1
+              timeoutSeconds: 1
+            resources:
+              requests:
+                cpu: 256m
+                memory: 500Mi
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop:
+                  - ALL
+              readOnlyRootFilesystem: true
+              runAsNonRoot: true
+              seccompProfile:
+                type: RuntimeDefault
+            terminationMessagePolicy: FallbackToLogsOnError
+            volumeMounts:
+              - mountPath: /var/run/kserve/tls
+                name: tls-certs
+                readOnly: true
+              - mountPath: /tmp/tokenizer
+                name: tokenizer-uds
+          - name: tokenizer
+            image: registry.redhat.io/rhoai/odh-llm-d-kv-cache-rhel9@sha256:db4b79a17194574aeae3e702eb2740485c95f160166d2ea7b6cbab0a40cfe9e9
+            imagePullPolicy: IfNotPresent
+            env:
+              - name: TOKENIZERS_DIR
+                value: /mnt/models
+            ports:
+              - containerPort: 8082
+                name: health
+                protocol: TCP
+            livenessProbe:
+              httpGet:
+                path: /healthz
+                port: 8082
+                scheme: HTTP
+              periodSeconds: 15
+              failureThreshold: 3
+              successThreshold: 1
+              timeoutSeconds: 5
+            readinessProbe:
+              httpGet:
+                path: /healthz
+                port: 8082
+                scheme: HTTP
+              periodSeconds: 10
+              failureThreshold: 3
+              successThreshold: 1
+              timeoutSeconds: 5
+            startupProbe:
+              httpGet:
+                path: /healthz
+                port: 8082
+                scheme: HTTP
+              initialDelaySeconds: 5
+              periodSeconds: 10
+              failureThreshold: 60
+              successThreshold: 1
+              timeoutSeconds: 5
+            resources:
+              requests:
+                cpu: 256m
+                memory: 500Mi
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop:
+                  - ALL
+              readOnlyRootFilesystem: true
+              runAsNonRoot: true
+              seccompProfile:
+                type: RuntimeDefault
+            terminationMessagePolicy: FallbackToLogsOnError
+            volumeMounts:
+              - mountPath: /tmp
+                name: tokenizer-tmp
+              - mountPath: /.cache
+                name: tokenizer-cache
+              - mountPath: /tmp/tokenizer
+                name: tokenizer-uds
+              - mountPath: /mnt/models/base
+                name: kserve-pvc-source
+                readOnly: true
+                subPath: qwen2-1-5b
+            workingDir: /mnt/models
+        serviceAccount: maas-tnb-epp-sa
+        serviceAccountName: maas-tnb-epp-sa
+        tolerations:
+          - effect: NoSchedule
+            key: nvidia.com/gpu
+            operator: Exists
+        volumes:
+          - name: tls-certs
+            secret:
+              secretName: maas-tnb-kserve-self-signed-certs
+          - emptyDir: {}
+            name: tokenizer-uds
+          - emptyDir: {}
+            name: tokenizer-tmp
+          - emptyDir: {}
+            name: tokenizer-cache
+          - name: kserve-pvc-source
+            persistentVolumeClaim:
+              claimName: maas-pvc
+  template:
+    containers:
+      - name: main
+        env:
+          - name: VLLM_ADDITIONAL_ARGS
+            value: --max-model-len=32892 --gpu-memory-utilization=0.9 --max-num-seqs=4
+        resources:
+          limits:
+            cpu: "2"
+            memory: 4Gi
+            nvidia.com/gpu: "1"
+          requests:
+            cpu: "2"
+            memory: 4Gi
+            nvidia.com/gpu: "1"
+    nodeSelector:
+      topology.kubernetes.io/zone: ${GPU_ZONE}
+    tolerations:
+      - effect: NoSchedule
+        key: nvidia.com/gpu
+        operator: Exists

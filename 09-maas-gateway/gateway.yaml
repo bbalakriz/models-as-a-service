@@ -1,0 +1,50 @@
+# maas inference gateway - user-managed gateway for all llm inference traffic
+#
+# key design points:
+#   - uses the 'openshift-default' gatewayclass (sail/istio, created by rhoai)
+#   - label kuadrant.io/gateway: "true" lets kuadrant attach auth and rate-limit policies
+#   - label app.kubernetes.io/name: maas-gateway lets the maas-controller discover this gw
+#   - annotation security.opendatahub.io/authorino-tls-bootstrap: "true" tells rhoai
+#     to configure authorino tls for this gateway
+#   - annotation opendatahub.io/managed: "false" prevents rhoai from overwriting it
+#   - tls cert is auto-provisioned by openshift service-ca into secret maas-gw-service-tls
+#     via the gw-options configmap annotation
+#
+# after this gateway is applied, the maas-controller automatically creates:
+#   - AuthPolicy gateway-default-auth  (in openshift-ingress)
+#   - TokenRateLimitPolicy gateway-default-deny  (in openshift-ingress)
+#   - HTTPRoute maas-api-route  (in redhat-ods-applications)
+#   - AuthPolicy maas-api-auth-policy  (in redhat-ods-applications)
+#   - ConfigMap payload-processing-plugins  (in openshift-ingress)
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: maas-default-gateway
+  namespace: openshift-ingress
+  annotations:
+    opendatahub.io/managed: "false"
+    security.opendatahub.io/authorino-tls-bootstrap: "true"
+  labels:
+    app.kubernetes.io/name: maas-gateway
+    istio.io/rev: openshift-gateway
+    kuadrant.io/gateway: "true"
+spec:
+  gatewayClassName: openshift-default
+  infrastructure:
+    parametersRef:
+      group: ""
+      kind: ConfigMap
+      name: gw-options
+  listeners:
+    - name: https
+      port: 443
+      protocol: HTTPS
+      allowedRoutes:
+        namespaces:
+          from: All
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - group: ""
+            kind: Secret
+            name: maas-gw-service-tls

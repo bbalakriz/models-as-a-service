@@ -1,0 +1,31 @@
+# node feature discovery instance - labels cluster nodes with hardware features
+# the gpu operator depends on nfd labels (e.g. feature.node.kubernetes.io/pci-10de.present)
+# to identify and configure gpu nodes
+apiVersion: nfd.openshift.io/v1
+kind: NodeFeatureDiscovery
+metadata:
+  name: nfd-instance
+  namespace: openshift-nfd
+spec:
+  enableTaints: false
+  instance: ""
+  operand:
+    imagePullPolicy: IfNotPresent
+    servicePort: 12000
+  prunerOnDelete: false
+  topologyUpdater: false
+  workerConfig:
+    configData: |
+      core:
+      #  labelWhiteList:
+      #  noPublish: false
+        sleepInterval: 60s
+      #  sources: [all]
+      sources:
+        pci:
+          deviceClassWhitelist:
+            - "0200"
+            - "03"
+            - "12"
+          deviceLabelFields:
+            - "vendor"

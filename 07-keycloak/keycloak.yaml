@@ -1,0 +1,38 @@
+# red hat build of keycloak (rhbk) instance
+# the operator creates the statefulset, services, and route from this cr
+# uses ${BASE_DOMAIN} - processed by envsubst in install.sh
+#
+# prerequisites: secrets keycloak-pgsql-user, keycloak-tls, keycloak-initial-admin
+# must exist before applying (see secrets.yaml.example)
+apiVersion: k8s.keycloak.org/v2alpha1
+kind: Keycloak
+metadata:
+  name: keycloak
+  namespace: keycloak
+spec:
+  additionalOptions:
+    - name: enable-recovery
+      value: "true"
+  db:
+    database: keycloak
+    host: keycloak-pgsql
+    passwordSecret:
+      key: password
+      name: keycloak-pgsql-user
+    usernameSecret:
+      key: user
+      name: keycloak-pgsql-user
+    vendor: postgres
+  hostname:
+    hostname: sso.${BASE_DOMAIN}
+    strict: false
+    strictBackchannel: false
+  http:
+    httpEnabled: false
+    tlsSecret: keycloak-tls
+  ingress:
+    # route is managed separately (openshift route or httproute) - disable built-in ingress
+    enabled: false
+  instances: 1
+  transaction:
+    xaEnabled: true

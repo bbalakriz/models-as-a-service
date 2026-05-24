@@ -1,0 +1,45 @@
+# hardware profiles visible in the rhoai dashboard for workbench and model serving
+# uses ${GPU_ZONE} - processed by envsubst in install.sh
+#
+# note: the 'default-profile' is auto-created and owned by the dsci; it is not
+# included here. patch it separately if you need different defaults.
+---
+# nvidia gpu profile - used by llminferenceservice and gpu workbenches
+apiVersion: infrastructure.opendatahub.io/v1
+kind: HardwareProfile
+metadata:
+  name: nvidia-gpu
+  namespace: redhat-ods-applications
+  annotations:
+    opendatahub.io/dashboard-feature-visibility: '["workbench","model-serving"]'
+    opendatahub.io/disabled: "false"
+    opendatahub.io/display-name: nvidia-gpu
+spec:
+  identifiers:
+    - defaultCount: 2
+      displayName: CPU
+      identifier: cpu
+      maxCount: "8"
+      minCount: 1
+      resourceType: CPU
+    - defaultCount: 4Gi
+      displayName: Memory
+      identifier: memory
+      maxCount: 32Gi
+      minCount: 2Gi
+      resourceType: Memory
+    - defaultCount: 1
+      displayName: GPU
+      identifier: nvidia.com/gpu
+      maxCount: 2
+      minCount: 1
+      resourceType: Accelerator
+  scheduling:
+    node:
+      nodeSelector:
+        topology.kubernetes.io/zone: ${GPU_ZONE}
+      tolerations:
+        - effect: NoSchedule
+          key: nvidia.com/gpu
+          operator: Exists
+    type: Node

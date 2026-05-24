@@ -1,0 +1,15 @@
+# persistent volume for the maas api key postgresql database
+# gp3-csi is the standard zone-agnostic storageclass on aws
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgresql-data
+  namespace: redhat-ods-applications
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 7Gi
+  storageClassName: gp3-csi
+  volumeMode: Filesystem

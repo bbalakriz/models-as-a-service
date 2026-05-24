@@ -1,0 +1,30 @@
+# rhoai dashboard feature flags
+# enables maas-specific ui elements: maas auth policies, vllm on maas, llm gateway fields
+# applied after the dsc is ready (dashboard component must be Managed)
+apiVersion: opendatahub.io/v1alpha
+kind: OdhDashboardConfig
+metadata:
+  name: odh-dashboard-config
+  namespace: redhat-ods-applications
+  labels:
+    app: rhods-dashboard
+    app.kubernetes.io/part-of: rhods-dashboard
+    app.opendatahub.io/rhods-dashboard: "true"
+spec:
+  dashboardConfig:
+    disableTracking: false
+    genAiStudio: true
+    llmGatewayField: true
+    maasAuthPolicies: true
+    modelAsService: true
+    observabilityDashboard: true
+    vLLMDeploymentOnMaaS: true
+  hardwareProfileOrder: []
+  modelServing:
+    deploymentStrategy: recreate
+  notebookController:
+    enabled: true
+    notebookNamespace: rhods-notebooks
+    pvcSize: 20Gi
+  templateDisablement: []
+  templateOrder: []

@@ -1,0 +1,44 @@
+# persistent volumes for the maas-tnb tenant namespace
+# uses ${GPU_STORAGE_CLASS} - processed by envsubst in install.sh
+#
+# maas-pvc: zone-pinned pvc that holds the quantised model weights.
+#           must be on the same az as the gpu node (${GPU_STORAGE_CLASS}).
+#           the llminferenceservice references this as pvc://maas-pvc/<model-path>
+#
+# maas-tnb-storage: general-purpose project pvc (data science notebooks / workbench)
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: maas-pvc
+  namespace: maas-tnb
+  annotations:
+    openshift.io/display-name: maas-pvc
+  labels:
+    opendatahub.io/dashboard: "true"
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 20Gi
+  storageClassName: ${GPU_STORAGE_CLASS}
+  volumeMode: Filesystem
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: maas-tnb-storage
+  namespace: maas-tnb
+  annotations:
+    openshift.io/display-name: maas-tnb-storage
+  labels:
+    opendatahub.io/dashboard: "true"
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 20Gi
+  storageClassName: gp3-csi
+  volumeMode: Filesystem
